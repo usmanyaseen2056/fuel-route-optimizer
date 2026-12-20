@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuel Route Optimizer – Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root { --ink:#1b2430; --muted:#5f6b7a; --accent:#0b7a53; --line:#e3e7ec; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); display:flex; height:100vh; }
+    #panel { width:380px; overflow-y:auto; padding:20px; border-right:1px solid var(--line); background:#fafbfc; }
+    #map { flex:1; }
+    h1 { font-size:18px; margin:0 0 4px; }
+    .sub { color:var(--muted); margin-bottom:16px; }
+    .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+    .kpi { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px; }
+    .kpi b { display:block; font-size:18px; }
+    .kpi span { color:var(--muted); font-size:12px; }
+    .save { background:#e8f6ef; border:1px solid #b8e2cd; border-radius:8px; padding:12px; margin-bottom:16px; }
+    .save b { color:var(--accent); font-size:20px; }
+    .stop { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:8px; display:flex; gap:10px; }
+    .num { flex:none; width:26px; height:26px; border-radius:50%; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:600; }
+    .stop small { color:var(--muted); display:block; }
+    .pin { background:var(--accent); color:#fff; border:2px solid #fff; border-radius:50%; width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-weight:700; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+    .err { padding:40px; }
+  </style>
+</head>
+<body>
+{% if error %}
+  <div class="err"><h1>Could not plan this route</h1><p>{{ error }}</p></div>
+{% else %}
+  <div id="panel">
+    <h1>{{ result.start.resolved_name }} → {{ result.finish.resolved_name }}</h1>
+    <div class="sub">{{ result.route.distance_miles }} mi · {{ result.route.duration_hours }} h driving · {{ result.vehicle.miles_per_gallon }} mpg · {{ result.vehicle.max_range_miles }} mi range</div>
+    <div class="kpis">
+      <div class="kpi"><b>${{ result.summary.total_fuel_cost }}</b><span>Total fuel cost</span></div>
+      <div class="kpi"><b>{{ result.summary.number_of_fuel_stops }}</b><span>Fuel stops</span></div>
+      <div class="kpi"><b>{{ result.summary.total_gallons }}</b><span>Gallons</span></div>
+      <div class="kpi"><b>${{ result.summary.average_price_paid }}</b><span>Avg price paid / gal</span></div>
+    </div>
+    <div class="save">
+      Saved <b>${{ result.savings_report.saved_vs_naive }}</b> ({{ result.savings_report.saved_vs_naive_percent }}%)<br>
+      <small>vs. “fill up when nearly empty” (${{ result.savings_report.naive_strategy.cost }})</small>
+    </div>
+    {% for s in result.fuel_stops %}
+      <div class="stop">
+        <div class="num">{{ s.stop_number }}</div>
+        <div>
+          <b>{{ s.name }}</b> – ${{ s.price_per_gallon }}/gal
+          <small>{{ s.city }}, {{ s.state }} · mile {{ s.mile_marker }}{% if s.is_origin_fill_up %} · start fill-up{% endif %}</small>
+          <small>Buy {{ s.gallons_purchased }} gal = ${{ s.cost }}</small>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  <div id="map"></div>
+  {{ result|json_script:"route-data" }}
+  <script>
+    const data = JSON.parse(document.getElementById("route-data").textContent);
+    const map = L.map("map");
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18, attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+    const line = L.geoJSON(data.route.geometry, { style: { color: "#2563eb", weight: 5, opacity: .8 } }).addTo(map);
+    L.circleMarker([data.start.lat, data.start.lng], { radius: 8, color: "#111", fillColor: "#fff", fillOpacity: 1 })
+      .bindPopup("<b>Start</b><br>" + data.start.resolved_name).addTo(map);
+    L.circleMarker([data.finish.lat, data.finish.lng], { radius: 8, color: "#111", fillColor: "#111", fillOpacity: 1 })
+      .bindPopup("<b>Finish</b><br>" + data.finish.resolved_name).addTo(map);
+    data.fuel_stops.forEach(s => {
+      const icon = L.divIcon({ className: "", html: `<div class="pin">${s.stop_number}</div>`, iconSize: [26, 26] });
+      L.marker([s.lat, s.lng], { icon }).bindPopup(
+        `<b>${s.stop_number}. ${s.name}</b><br>${s.address}<br>${s.city}, ${s.state}<br>` +
+        `$${s.price_per_gallon}/gal · ${s.gallons_purchased} gal · <b>$${s.cost}</b>`
+      ).addTo(map);
+    });
+    map.fitBounds(line.getBounds(), { padding: [30, 30] });
+  </script>
+{% endif %}
+</body>
+</html>
