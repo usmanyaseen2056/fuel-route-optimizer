@@ -14,7 +14,7 @@ from .geocoding import geocode
 from .optimizer import InfeasibleRouteError, Stop, consolidate, naive_plan, optimal_plan
 from .station_index import get_index
 
-RESULT_CACHE_VERSION = "plan:v2"
+RESULT_CACHE_VERSION = "plan:v3"
 
 
 def _result_key(start, finish, mpg, max_range, corridor, min_gallons):
@@ -57,6 +57,15 @@ def plan_trip(start: str, finish: str, mpg=None, max_range=None, corridor=None,
 
     index = get_index()
     origin_row = index.nearest(origin.lat, origin.lng)
+    max_origin = max([corridor] + list(cfg["CORRIDOR_FALLBACKS_MILES"]))
+    origin_gap = float(_dist_miles(origin.lat, origin.lng,
+                                   index.lat[origin_row], index.lng[origin_row]))
+    if origin_gap > max_origin:
+        raise InfeasibleRouteError(
+            0.0, origin_gap,
+            message=(f"No fuel station within {max_origin:.0f} miles of the start "
+                     f"(nearest is {origin_gap:.0f} miles away)."),
+        )
 
     corridors = [corridor] + [c for c in cfg["CORRIDOR_FALLBACKS_MILES"] if c > corridor]
     last_error = None

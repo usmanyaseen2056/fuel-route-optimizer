@@ -11,14 +11,15 @@ from .serializers import RouteRequestSerializer
 from .services.geocoding import GeocodingError
 from .services.optimizer import InfeasibleRouteError
 from .services.planner import plan_trip
-from .services.routing_client import RoutingError
+from .services.routing_client import NoRouteError, RoutingError
 from .services.station_index import get_index
 
 
 def _run(request, data):
     """Validate input, plan the trip, map errors to clean HTTP responses."""
     ser = RouteRequestSerializer(data=data)
-    ser.is_valid(raise_exception=True)
+    if not ser.is_valid():
+        return None, Response(ser.errors, status=status.HTTP_400_BAD_REQUEST)
     v = ser.validated_data
     try:
         result = plan_trip(v["start"], v["finish"], v.get("mpg"),
@@ -28,6 +29,8 @@ def _run(request, data):
         return None, Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
     except InfeasibleRouteError as exc:
         return None, Response({"error": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+    except NoRouteError as exc:
+        return None, Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
     except RoutingError as exc:
         return None, Response({"error": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
 
@@ -71,6 +74,8 @@ def route_map(request):
     """Interactive Leaflet map of the route and the chosen fuel stops."""
     result, error = _run(request, request.GET)
     if error is not None:
-        return render(request, "routing/map.html", {"error": error.data["error"]},
+        message = error.data.get("error") or " ".join(
+            f"{field}: {' '.join(map(str, problems))}" for field, problems in error.data.items())
+        return render(request, "routing/map.html", {"error": message},
                       status=error.status_code)
     return render(request, "routing/map.html", {"result": result})

@@ -104,7 +104,7 @@ FUEL_OPTIMIZER = {
     "CORRIDOR_FALLBACKS_MILES": [25, 50],
     # Purchases smaller than this are folded into the previous stop (fewer
     # stops for a few cents). 0 = pure mathematical optimum.
-    "MIN_GALLONS_PER_STOP": 10,
+    "MIN_GALLONS_PER_STOP": 20,
     # Free routing API (OSRM, no API key). Override to point at your own server.
     "OSRM_BASE_URL": os.environ.get(
         "OSRM_BASE_URL", "https://router.project-osrm.org"

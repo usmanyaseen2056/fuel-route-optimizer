@@ -32,10 +32,11 @@ EPS = 1e-9
 class InfeasibleRouteError(ValueError):
     """A stretch of road longer than the vehicle range has no station."""
 
-    def __init__(self, gap_start_mile, gap_miles):
+    def __init__(self, gap_start_mile, gap_miles, message=None):
         self.gap_start_mile = gap_start_mile
         self.gap_miles = gap_miles
         super().__init__(
+            message or
             f"No fuel station within range after mile {gap_start_mile:.0f} "
             f"(next gap is {gap_miles:.0f} miles)."
         )

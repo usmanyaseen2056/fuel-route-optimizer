@@ -18,6 +18,6 @@ class RouteRequestSerializer(serializers.Serializer):
                                             help_text="Max distance of a station from the route (default 10).")
     min_gallons_per_stop = serializers.FloatField(
         required=False, min_value=0, max_value=100,
-        help_text="Skip stops that would buy less than this (default 10, 0 = pure optimum).")
+        help_text="Skip stops that would buy less than this (default 20, 0 = pure optimum).")
     include_geometry = serializers.BooleanField(required=False, default=True,
                                                 help_text="Include the route line (GeoJSON).")

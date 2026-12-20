@@ -100,3 +100,27 @@ class RouteApiTests(TestCase):
     def test_health(self):
         r = self.client.get("/api/health/")
         self.assertGreater(r.json()["stations_loaded"], 6000)
+
+    def test_map_page_with_bad_input_is_400_not_500(self):
+        for params in ({}, {"start": "Boston, MA"},
+                       {"start": "Boston, MA", "finish": "Miami, FL", "mpg": "abc"}):
+            r = self.client.get("/api/route/map/", params)
+            self.assertEqual(r.status_code, 400, params)
+            self.assertContains(r, "Could not plan this route", status_code=400)
+
+    def test_no_road_between_points_is_400(self):
+        self.http.return_value = mock.Mock(status_code=400)
+        self.http.return_value.json.return_value = {"code": "NoRoute"}
+        r = self.post(start="Seattle, WA", finish="Honolulu, HI")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("No drivable route", r.json()["error"])
+
+    def test_start_far_from_any_station_is_422(self):
+        r = self.post(start="Anchorage, AK", finish="Fairbanks, AK")
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("of the start", r.json()["error"])
+
+    def test_import_clears_cached_plans(self):
+        cache.set("stale", 1)
+        call_command("import_stations", stdout=open("/dev/null", "w"))
+        self.assertIsNone(cache.get("stale"))

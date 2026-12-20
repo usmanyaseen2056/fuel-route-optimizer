@@ -57,17 +57,14 @@ class StationIndex:
         route_tree = cKDTree(route_xyz)
         radius = miles_to_chord(corridor_miles)
 
-        # 1) cheap pre-filter: stations near ANY route point (ball query on the
-        #    station tree with the route tree — one vectorised call)
-        hits = route_tree.query_ball_tree(self.tree, r=radius)
-        rows = np.unique(np.fromiter((j for lst in hits for j in lst), dtype=int))
+        # One vectorised KD-tree query: nearest route point for every station,
+        # ignoring stations farther than the corridor (returned as inf).
+        dist, idx = route_tree.query(self.xyz, distance_upper_bound=radius)
+        rows = np.flatnonzero(np.isfinite(dist))
         if rows.size == 0:
             return []
-
-        # 2) exact projection: nearest route point for each nearby station
-        dist, idx = route_tree.query(self.xyz[rows])
-        off = chord_to_miles(dist)
-        miles = cum_miles[idx]
+        off = chord_to_miles(dist[rows])
+        miles = cum_miles[idx[rows]]
         order = np.lexsort((self.prices[rows], miles))
         return [Candidate(int(rows[k]), float(miles[k]), float(off[k])) for k in order]
 

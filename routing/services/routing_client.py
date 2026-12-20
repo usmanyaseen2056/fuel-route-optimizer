@@ -17,6 +17,10 @@ class RoutingError(RuntimeError):
     pass
 
 
+class NoRouteError(RoutingError):
+    """The service answered, but no road connects the two points."""
+
+
 @dataclass
 class Route:
     coords: np.ndarray  # (N, 2) [lat, lng]
@@ -51,6 +55,9 @@ def get_route(start: tuple, finish: tuple) -> Route:
     try:
         resp = requests.get(url, params=params, timeout=cfg["HTTP_TIMEOUT_SECONDS"],
                             headers={"User-Agent": cfg["USER_AGENT"]})
+        # OSRM answers "no road between these points" with HTTP 400.
+        if resp.status_code == 400 and resp.json().get("code") in ("NoRoute", "NoSegment"):
+            raise NoRouteError("No drivable route between these two locations.")
         resp.raise_for_status()
         data = resp.json()
     except requests.RequestException as exc:

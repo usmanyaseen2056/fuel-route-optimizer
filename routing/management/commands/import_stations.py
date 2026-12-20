@@ -14,6 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -78,6 +79,7 @@ class Command(BaseCommand):
             FuelStation.objects.all().delete()
             FuelStation.objects.bulk_create(stations.values(), batch_size=1000)
         reset_index()
+        cache.clear()  # cached plans were priced with the old data
 
         self.stdout.write(self.style.SUCCESS(
             f"Imported {len(stations)} US stations from {stats['rows']} rows "
