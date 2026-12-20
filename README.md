@@ -23,7 +23,7 @@ It makes **one call** to a free routing API per new trip (zero for a repeated tr
 | **Savings report** | Compares the plan with "drive until nearly empty, then fill up anywhere" and with the average price on the route. |
 | **Caching** | Routes and results use a file-based cache that survives restarts. |
 | **Robust** | If a stretch of road has no station within 10 miles, the search corridor widens automatically (25, then 50 miles). Inputs outside the USA are rejected cleanly. |
-| **Quality** | 26 tests, OpenAPI/Swagger docs, Docker, Postman collection. |
+| **Quality** | 27 tests, OpenAPI/Swagger docs, Docker, Postman collection. |
 
 ---
 
@@ -92,7 +92,7 @@ Measured with the supplied price sheet and live OSRM routes. "Typical driver" me
 | Dallas, TX → Chicago, IL | 914 | 4 | $262.22 | $278.45 | **$16.23 (5.8%)** |
 | Houston, TX → Austin, TX | 178 | 1 | $55.77 | $55.77 | $0 (one tank, no choice) |
 
-Processing time (route already fetched): 9–32 ms. First request: about 0.3–1.5 s, almost all of it the routing API's network time.
+Processing time (route already fetched): 7–32 ms. First request: about 0.3–1.5 s, almost all of it the routing API's network time.
 
 ### Response (shortened, New York → Los Angeles)
 
@@ -156,7 +156,7 @@ On a fixed route with linear prices this is optimal. See Khuller, Malekian & Mes
 
 ### Assumptions
 
-- The tank starts empty. The first fill-up is at the station nearest the start, so **every gallon burned is paid for** and the total is the true cost of the trip.
+- The tank starts empty and the first fill-up is billed at mile 0, so **every gallon burned is paid for** and the total is the true cost of the trip. That fill-up is priced at the station **on the route, within the first 100 route-miles, closest to the start**. If there is none, the station closest to the start is used. Its distance is reported as `distance_from_route_miles`. A trip is rejected (422) only if no station lies within 150 miles of the start. For example, the price sheet has no station in Houston, so Houston → Austin uses Liberty, TX, 53 miles away.
 - A station's location is the centre of its city (the price sheet has no coordinates). That is why the default corridor is 10 miles.
 - Duplicate OPIS IDs in the sheet are merged, keeping the lowest price. Canadian rows are skipped.
 - Detours to reach a station are not added to the fuel used. `distance_from_route_miles` is reported for each stop.

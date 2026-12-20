@@ -14,7 +14,7 @@ from .geocoding import geocode
 from .optimizer import InfeasibleRouteError, Stop, consolidate, naive_plan, optimal_plan
 from .station_index import get_index
 
-RESULT_CACHE_VERSION = "plan:v3"
+RESULT_CACHE_VERSION = "plan:v4"
 
 
 def _result_key(start, finish, mpg, max_range, corridor, min_gallons):
@@ -56,21 +56,38 @@ def plan_trip(start: str, finish: str, mpg=None, max_range=None, corridor=None,
     total = route.distance_miles
 
     index = get_index()
-    origin_row = index.nearest(origin.lat, origin.lng)
-    max_origin = max([corridor] + list(cfg["CORRIDOR_FALLBACKS_MILES"]))
-    origin_gap = float(_dist_miles(origin.lat, origin.lng,
-                                   index.lat[origin_row], index.lng[origin_row]))
-    if origin_gap > max_origin:
+    # The truck starts empty, so the first fill-up is billed at mile 0. Which
+    # station prices it:
+    #   1) the station ON the route, within the first ORIGIN_ROUTE_WINDOW_MILES,
+    #      that is closest (straight line) to the start point;
+    #   2) otherwise the station closest to the start anywhere.
+    # Only when no station exists within ORIGIN_MAX_DISTANCE_MILES of the start
+    # is the trip rejected (e.g. Houston has no station in the price sheet; the
+    # nearest is ~53 miles away, which is fine).
+    window = float(cfg["ORIGIN_ROUTE_WINDOW_MILES"])
+    max_origin = float(cfg["ORIGIN_MAX_DISTANCE_MILES"])
+    nearest_row = index.nearest(origin.lat, origin.lng)
+    nearest_gap = float(_dist_miles(origin.lat, origin.lng,
+                                    index.lat[nearest_row], index.lng[nearest_row]))
+    if nearest_gap > max_origin:
         raise InfeasibleRouteError(
-            0.0, origin_gap,
+            0.0, nearest_gap,
             message=(f"No fuel station within {max_origin:.0f} miles of the start "
-                     f"(nearest is {origin_gap:.0f} miles away)."),
+                     f"(nearest is {nearest_gap:.0f} miles away)."),
         )
 
     corridors = [corridor] + [c for c in cfg["CORRIDOR_FALLBACKS_MILES"] if c > corridor]
     last_error = None
     for used_corridor in corridors:
-        candidates = [c for c in index.along_route(dense, cum, used_corridor) if c.row != origin_row]
+        on_route = index.along_route(dense, cum, used_corridor)
+        early = [c for c in on_route if c.mile <= window]
+        if early:
+            gaps = [float(_dist_miles(origin.lat, origin.lng, index.lat[c.row], index.lng[c.row]))
+                    for c in early]
+            origin_row = early[int(np.argmin(gaps))].row
+        else:
+            origin_row = nearest_row
+        candidates = [c for c in on_route if c.row != origin_row]
         stops = [Stop(0.0, float(index.prices[origin_row]), ("origin", origin_row, None))]
         stops += [Stop(c.mile, float(index.prices[c.row]), ("route", c.row, c.off_route_miles))
                   for c in candidates]

@@ -124,3 +124,29 @@ class RouteApiTests(TestCase):
         cache.set("stale", 1)
         call_command("import_stations", stdout=open("/dev/null", "w"))
         self.assertIsNone(cache.get("stale"))
+
+    def test_houston_to_austin_regression(self):
+        """Houston has no station in the price sheet (nearest ~53 mi away).
+        This used to return 422; it must plan the trip and report the
+        distance of the origin fill-up station."""
+        coords = densify(np.array([[29.596, -95.459], [29.75, -95.90], [29.95, -96.60],
+                                   [30.18, -97.40], [30.211, -97.943]]), 2.0)
+        resp = mock.Mock(status_code=200)
+        resp.raise_for_status.return_value = None
+        resp.json.return_value = {"code": "Ok", "routes": [{
+            "distance": float(cumulative_miles(coords)[-1]) * 1609.344,
+            "duration": 3 * 3600,
+            "geometry": {"type": "LineString", "coordinates": coords[:, ::-1].tolist()},
+        }]}
+        self.http.return_value = resp
+
+        r = self.post(start="Houston, TX", finish="Austin, TX")
+        self.assertEqual(r.status_code, 200, r.content)
+        data = r.json()
+        first = data["fuel_stops"][0]
+        self.assertTrue(first["is_origin_fill_up"])
+        self.assertEqual(first["mile_marker"], 0.0)
+        self.assertGreater(first["distance_from_route_miles"], 0)
+        self.assertLessEqual(first["distance_from_route_miles"], 150)
+        self.assertAlmostEqual(data["summary"]["total_gallons"],
+                               data["route"]["distance_miles"] / 10, delta=0.1)

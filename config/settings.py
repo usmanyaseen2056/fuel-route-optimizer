@@ -105,6 +105,11 @@ FUEL_OPTIMIZER = {
     # Purchases smaller than this are folded into the previous stop (fewer
     # stops for a few cents). 0 = pure mathematical optimum.
     "MIN_GALLONS_PER_STOP": 20,
+    # First fill-up (billed at mile 0): prefer a station on the route within
+    # this many route-miles, closest to the start point...
+    "ORIGIN_ROUTE_WINDOW_MILES": 100,
+    # ...and reject the trip only if no station is this close to the start.
+    "ORIGIN_MAX_DISTANCE_MILES": 150,
     # Free routing API (OSRM, no API key). Override to point at your own server.
     "OSRM_BASE_URL": os.environ.get(
         "OSRM_BASE_URL", "https://router.project-osrm.org"
